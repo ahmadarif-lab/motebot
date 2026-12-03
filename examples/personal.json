@@ -1,0 +1,26 @@
+{
+  "name": "personal",
+  "state_dir": "/var/lib/motebot-personal",
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "reasoning_effort": "medium",
+  "timezone": "Europe/Berlin",
+  "public": false,
+  "allowed_users": [111111111],
+  "prompt_files": ["/etc/motebot/personal.prompt.md"],
+  "private_prompt_files": ["/etc/motebot/personal.private.md"],
+  "search": true,
+  "images": false,
+  "limits": { "tool_rounds": 16 },
+  "mcp_chat_commands": true,
+  "node_dir": "/usr/bin",
+  "mcp_servers": {
+    "files": {
+      "description": "notes kept in one folder",
+      "command": "/usr/bin/node",
+      "args": ["/opt/mcp/filesystem/dist/index.js", "/var/lib/motebot-personal/notes"],
+      "allow": ["read_file", "list_directory", "search_files"],
+      "deny": ["move_file"]
+    }
+  }
+}
