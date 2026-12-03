@@ -156,6 +156,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	}
 	me := b.me
 	log.Printf("%s: running as @%s (public=%v, MCP servers=%d)", b.cfg.Name, me.Username, b.cfg.Public, len(b.mcp.List()))
+	b.PublishCommands(ctx)
 	var wg sync.WaitGroup
 	defer func() {
 		wg.Wait()
@@ -350,21 +351,6 @@ func (b *Bot) session(key string) *session {
 		b.sessions[key] = s
 	}
 	return s
-}
-
-func (b *Bot) help(owner bool) string {
-	abilities := []string{"answer questions"}
-	if b.cfg.Search {
-		abilities = append(abilities, "search the web")
-	}
-	if b.cfg.Images {
-		abilities = append(abilities, "create images")
-	}
-	help := "I can " + strings.Join(abilities, ", ") + ".\nIn groups, mention me or reply to my message.\n/reset starts a new conversation."
-	if b.cfg.MCPChatCommands && owner {
-		help += "\n/mcp manages tool servers."
-	}
-	return help
 }
 
 func (b *Bot) say(ctx context.Context, to telegram.Target, text string) {
