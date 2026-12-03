@@ -1,4 +1,8 @@
-# Motebot
+<p align="center">
+  <img src="docs/icon.webp" alt="Motebot, a small knitted blue robot floating" width="160" height="160">
+</p>
+
+<h1 align="center">Motebot</h1>
 
 **A very small AI assistant for Telegram.** One static Go binary of about 7 MB, no third-party
 dependencies, about 12 MB of memory per idle bot (measured on linux/amd64; MCP servers add their own
