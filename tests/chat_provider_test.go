@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ahmadarif-lab/tgai/internal/chat"
-	"github.com/ahmadarif-lab/tgai/internal/llm"
+	"github.com/ahmadarif-lab/motebot/internal/chat"
+	"github.com/ahmadarif-lab/motebot/internal/llm"
 )
 
 func TestToolRoundTripKeepsReasoning(t *testing.T) {

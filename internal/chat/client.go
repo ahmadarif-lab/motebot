@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ahmadarif-lab/tgai/internal/llm"
+	"github.com/ahmadarif-lab/motebot/internal/llm"
 )
 
 // Flavor selects the provider-specific request fields.
@@ -85,7 +85,7 @@ func (c *Client) Respond(ctx context.Context, r llm.Request) (llm.Reply, error) 
 	}
 	req.Header.Set("authorization", "Bearer "+c.Key)
 	req.Header.Set("content-type", "application/json")
-	req.Header.Set("user-agent", "tgai/1.0")
+	req.Header.Set("user-agent", "motebot/1.0")
 	res, err := c.http.Do(req)
 	if err != nil {
 		return out, err

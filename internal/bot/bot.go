@@ -20,13 +20,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ahmadarif-lab/tgai/internal/chat"
-	"github.com/ahmadarif-lab/tgai/internal/codex"
-	"github.com/ahmadarif-lab/tgai/internal/config"
-	"github.com/ahmadarif-lab/tgai/internal/llm"
-	"github.com/ahmadarif-lab/tgai/internal/mcp"
-	"github.com/ahmadarif-lab/tgai/internal/search"
-	"github.com/ahmadarif-lab/tgai/internal/telegram"
+	"github.com/ahmadarif-lab/motebot/internal/chat"
+	"github.com/ahmadarif-lab/motebot/internal/codex"
+	"github.com/ahmadarif-lab/motebot/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/llm"
+	"github.com/ahmadarif-lab/motebot/internal/mcp"
+	"github.com/ahmadarif-lab/motebot/internal/search"
+	"github.com/ahmadarif-lab/motebot/internal/telegram"
 )
 
 const (

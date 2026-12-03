@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ahmadarif-lab/tgai/internal/telegram"
+	"github.com/ahmadarif-lab/motebot/internal/telegram"
 )
 
 // What cannot be shown in full cannot be approved.

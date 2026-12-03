@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ahmadarif-lab/tgai/internal/bot"
-	"github.com/ahmadarif-lab/tgai/internal/config"
-	"github.com/ahmadarif-lab/tgai/internal/llm"
-	"github.com/ahmadarif-lab/tgai/internal/telegram"
+	"github.com/ahmadarif-lab/motebot/internal/bot"
+	"github.com/ahmadarif-lab/motebot/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/llm"
+	"github.com/ahmadarif-lab/motebot/internal/telegram"
 )
 
 // TestMain also serves as a tiny MCP server when started by the bot under test.

@@ -11,9 +11,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ahmadarif-lab/tgai/internal/config"
-	"github.com/ahmadarif-lab/tgai/internal/llm"
-	"github.com/ahmadarif-lab/tgai/internal/mcp"
+	"github.com/ahmadarif-lab/motebot/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/llm"
+	"github.com/ahmadarif-lab/motebot/internal/mcp"
 )
 
 const (

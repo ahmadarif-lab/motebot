@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ahmadarif-lab/tgai/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/config"
 )
 
 // Only packages of the npm registry: no URLs, paths or git references.

@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ahmadarif-lab/tgai/internal/llm"
+	"github.com/ahmadarif-lab/motebot/internal/llm"
 )
 
 const (
 	baseURL    = "https://chatgpt.com/backend-api/codex"
-	identity   = "tgai/1.0"
+	identity   = "motebot/1.0"
 	imageModel = "gpt-image-2"
 	maxImage   = 10 << 20 // Telegram's limit for photos
 )
@@ -49,7 +49,7 @@ func (c *Client) post(ctx context.Context, path string, body []byte, headers map
 		req.Header.Set("authorization", "Bearer "+access)
 		req.Header.Set("chatgpt-account-id", account)
 		req.Header.Set("content-type", "application/json")
-		req.Header.Set("originator", "tgai")
+		req.Header.Set("originator", "motebot")
 		req.Header.Set("user-agent", identity)
 		for k, v := range headers {
 			req.Header.Set(k, v)

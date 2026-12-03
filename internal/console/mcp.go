@@ -8,8 +8,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/ahmadarif-lab/tgai/internal/config"
-	"github.com/ahmadarif-lab/tgai/internal/mcp"
+	"github.com/ahmadarif-lab/motebot/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/mcp"
 )
 
 // MCP handles "mcp list" and "mcp env <server> <KEY>"; the value is read from

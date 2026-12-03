@@ -199,7 +199,7 @@ func (s *Server) start(ctx context.Context) (*process, error) {
 	defer cancel()
 	s.nextID++
 	if _, err := p.request(ctx, s.nextID, "initialize", map[string]any{
-		"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "tgai", "version": "1.0"},
+		"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "motebot", "version": "1.0"},
 	}); err != nil {
 		p.stop()
 		return nil, err

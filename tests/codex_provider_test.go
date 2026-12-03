@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ahmadarif-lab/tgai/internal/codex"
-	"github.com/ahmadarif-lab/tgai/internal/llm"
+	"github.com/ahmadarif-lab/motebot/internal/codex"
+	"github.com/ahmadarif-lab/motebot/internal/llm"
 )
 
 type fixedToken struct{}

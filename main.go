@@ -1,9 +1,9 @@
-// Command tgai is a small Telegram AI assistant. One program serves different
+// Command motebot is a small Telegram AI assistant. One program serves different
 // bots through different configuration files; each bot runs as its own service.
 //
-//	tgai -config bot.json          run the bot
-//	tgai -config bot.json login    sign in with ChatGPT (Codex subscription)
-//	tgai -config x.json mcp env <server> <KEY>   store a secret for an installed MCP server (read from stdin)
+//	motebot -config bot.json          run the bot
+//	motebot -config bot.json login    sign in with ChatGPT (Codex subscription)
+//	motebot -config x.json mcp env <server> <KEY>   store a secret for an installed MCP server (read from stdin)
 package main
 
 import (
@@ -15,10 +15,10 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/ahmadarif-lab/tgai/internal/bot"
-	"github.com/ahmadarif-lab/tgai/internal/codex"
-	"github.com/ahmadarif-lab/tgai/internal/config"
-	"github.com/ahmadarif-lab/tgai/internal/console"
+	"github.com/ahmadarif-lab/motebot/internal/bot"
+	"github.com/ahmadarif-lab/motebot/internal/codex"
+	"github.com/ahmadarif-lab/motebot/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/console"
 )
 
 func main() {

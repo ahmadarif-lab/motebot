@@ -7,8 +7,8 @@ import (
 	"log"
 	"strings"
 
-	"github.com/ahmadarif-lab/tgai/internal/config"
-	"github.com/ahmadarif-lab/tgai/internal/telegram"
+	"github.com/ahmadarif-lab/motebot/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/telegram"
 )
 
 const mcpHelp = `/mcp — list servers
@@ -19,7 +19,7 @@ const mcpHelp = `/mcp — list servers
 /mcp allow|ask|deny <server> <tool> — change one tool
 
 API keys are never sent through Telegram. Store them on the server:
-tgai mcp <bot> env <server> <VARIABLE>`
+motebot mcp <bot> env <server> <VARIABLE>`
 
 var policyName = map[config.Policy]string{config.Allow: "allow", config.Ask: "ask", config.Deny: "deny"}
 

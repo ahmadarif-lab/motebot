@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ahmadarif-lab/tgai/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/config"
 )
 
 // fakeNode provides "npm" and "node": npm view/install of one package whose

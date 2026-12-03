@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ahmadarif-lab/tgai/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/config"
 )
 
 // Installed is a server added with the install command.
