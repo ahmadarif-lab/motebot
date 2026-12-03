@@ -4,6 +4,16 @@
 
 <h1 align="center">Motebot</h1>
 
+<p align="center">
+  <a href="https://github.com/ahmadarif-lab/motebot/actions/workflows/ci.yml"><img src="https://github.com/ahmadarif-lab/motebot/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://github.com/ahmadarif-lab/motebot/releases/latest"><img src="https://img.shields.io/github/v/release/ahmadarif-lab/motebot" alt="Latest release"></a>
+  <a href="https://github.com/ahmadarif-lab/motebot/releases"><img src="https://img.shields.io/github/downloads/ahmadarif-lab/motebot/total" alt="Downloads"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/ahmadarif-lab/motebot" alt="Go version"></a>
+  <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No third-party dependencies">
+  <img src="https://img.shields.io/badge/platform-linux%20%7C%20macOS-lightgrey" alt="Linux and macOS">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ahmadarif-lab/motebot" alt="MIT license"></a>
+</p>
+
 **A very small AI assistant for Telegram.** One static Go binary of about 7 MB, no third-party
 dependencies, about 12 MB of memory per idle bot (measured on linux/amd64; MCP servers add their own
 while in use), and rules that keep it safe even when the model is talked into something.
@@ -33,10 +43,26 @@ Requirements: a Linux server with systemd, a bot token from [@BotFather](https:/
 either a ChatGPT account or an API key. Web search needs a
 [Brave Search API](https://brave.com/search/api/) key; MCP packages need Node.js.
 
+Install the latest release (Linux or macOS, amd64 or arm64), then set up a bot:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ahmadarif-lab/motebot/main/install.sh | bash
+sudo motebot onboard personal            # asks a few questions, installs and starts the service
+```
+
+The [script](install.sh) downloads the archive for your machine, checks it against the release's
+checksums and puts one file in `/usr/local/bin`. To read it first, download it and run `bash install.sh`.
+`MOTEBOT_VERSION` picks a certain version and `MOTEBOT_INSTALL_DIR` another folder.
+
+To upgrade, run it again, then `sudo motebot service install personal && sudo motebot service restart personal`.
+
+Archives and checksums are also on the [releases page](https://github.com/ahmadarif-lab/motebot/releases).
+Or build it yourself with Go:
+
 ```bash
 git clone https://github.com/ahmadarif-lab/motebot && cd motebot
 make build-linux                         # static linux/amd64 binary in bin/
-sudo ./bin/motebot onboard personal      # asks a few questions, installs and starts the service
+sudo ./bin/motebot onboard personal
 ```
 
 Run `onboard` again at any time to change a setting: Enter keeps the current value.
@@ -169,7 +195,10 @@ One JSON file per bot. Unknown settings are rejected, so a typo cannot silently 
 
 ```bash
 make test        # go vet and the tests, with the race detector
+make dist        # release archives and checksums in dist/
 ```
+
+Pushing a tag such as `v1.2.3` runs the tests and publishes a release with those archives.
 
 ```
 .
@@ -185,6 +214,7 @@ make test        # go vet and the tests, with the race detector
 │   ├── search/          Brave Search
 │   └── telegram/        The part of the Bot API in use
 ├── deploy/              systemd unit, embedded in the binary
+├── install.sh           Installer for released binaries
 ├── examples/            Example configurations
 └── tests/               Tests through the public API
 ```
