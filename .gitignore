@@ -1,4 +1,5 @@
 bin/
+dist/
 *.env
 auth.json
 .DS_Store
