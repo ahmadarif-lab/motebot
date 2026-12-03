@@ -1,0 +1,42 @@
+# One bot per instance, for example motebot@personal. Each runs as its own user
+# (motebot-<name>) that cannot see /home and can only write its own state folder.
+[Unit]
+Description=Telegram AI assistant (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=motebot-%i
+Group=motebot-%i
+ExecStart=/opt/motebot/motebot run %i
+EnvironmentFile=/etc/motebot/%i.env
+Environment=HOME=/var/lib/motebot-%i
+StateDirectory=motebot-%i
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/motebot-%i
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
