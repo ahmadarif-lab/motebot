@@ -206,6 +206,9 @@ func (b *Bot) execute(ctx context.Context, s *session, r request, call llm.Call,
 		image, name, err := b.images.Image(ctx, truncate(prompt, 1000))
 		if err != nil {
 			log.Printf("image: %v", err)
+			if strings.Contains(err.Error(), "answered 403") {
+				return "Image generation is not allowed for this ChatGPT account (its plan may not include it). Tell the user."
+			}
 			return "No image was produced (it may have been refused by the safety filter, or the quota is used up)."
 		}
 		if err := b.tg.SendPhoto(ctx, r.to, name, image); err != nil {

@@ -1,8 +1,8 @@
 # Motebot
 
-**A very small AI assistant for Telegram.** One static Go binary of a few megabytes, no third-party
-dependencies, a few tens of megabytes of memory or less per bot, and rules that keep it safe even when
-the model is talked into something.
+**A very small AI assistant for Telegram.** One static Go binary of about 7 MB, no third-party
+dependencies, about 12 MB of memory per idle bot (measured on linux/amd64; MCP servers add their own
+while in use), and rules that keep it safe even when the model is talked into something.
 
 - Chat, web search (Brave Search) and image generation
 - Providers: ChatGPT (Codex sign-in), DeepSeek, Z.ai, or any Chat Completions compatible API
@@ -75,7 +75,8 @@ only packages you trust, and never on a bot that holds more than that server sho
 | `openai` | `OPENAI_API_KEY` and `base_url` | set your own | with a ChatGPT sign-in |
 
 For the Z.ai coding plan, set the API base URL to `https://api.z.ai/api/coding/paas/v4`. Image
-generation always uses the ChatGPT subscription, whatever the chat provider is.
+generation always uses the ChatGPT sign-in, whatever the chat provider is, and needs a ChatGPT plan that
+includes it.
 
 The ChatGPT sign-in uses the same OAuth flow as the Codex command line tool; use it with your own
 account and within OpenAI's terms. On a remote server, forward the callback port while signing in:
