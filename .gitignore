@@ -1,0 +1,5 @@
+bin/
+*.env
+auth.json
+.DS_Store
+/config.json
