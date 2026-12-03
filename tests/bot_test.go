@@ -161,6 +161,9 @@ func call(name, args string) llm.Reply {
 
 const owner = 42
 
+// helperCommand is this test binary, which acts as an MCP server when asked to.
+func helperCommand(t *testing.T) string { return os.Args[0] }
+
 type harness struct {
 	*bot.Bot
 	cfg *config.Config
@@ -365,7 +368,7 @@ func TestMessageLimit(t *testing.T) {
 func TestUnsafeConfigurationsAreRefused(t *testing.T) {
 	limits := config.Limits{MessagesPerUserHour: 1, MessagesPerHour: 1, ImagesPerUserHour: 1, ImagesPerHour: 1}
 	for name, c := range map[string]config.Config{
-		"public with MCP":     {Name: "a", StateDir: "x", Public: true, Limits: limits, MCP: map[string]config.Server{"s": {Command: "x"}}},
+		"public without owner, unreachable MCP server": {Name: "a", StateDir: "x", Public: true, Limits: limits, MCP: map[string]config.Server{"s": {Command: "x"}}},
 		"public no limits":    {Name: "a", StateDir: "x", Public: true},
 		"private open to all": {Name: "a", StateDir: "x"},
 	} {

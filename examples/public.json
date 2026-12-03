@@ -5,6 +5,18 @@
   "model": "gpt-5.6-luna",
   "reasoning_effort": "low",
   "public": true,
+  "allowed_users": [111111111],
+  "mcp_chat_commands": true,
+  "node_dir": "/usr/bin",
+  "mcp_servers": {
+    "time": {
+      "description": "current time and time zone conversion",
+      "command": "/usr/bin/node",
+      "args": ["/opt/mcp/time/dist/index.js"],
+      "allow": ["get_current_time", "convert_time"],
+      "public_tools": ["get_current_time", "convert_time"]
+    }
+  },
   "prompt_files": ["/etc/motebot/public.prompt.md"],
   "search": true,
   "images": true,
@@ -13,6 +25,8 @@
     "messages_per_hour": 200,
     "images_per_user_hour": 5,
     "images_per_hour": 30,
+    "tool_calls_per_user_hour": 20,
+    "tool_calls_per_hour": 200,
     "tool_rounds": 4
   }
 }

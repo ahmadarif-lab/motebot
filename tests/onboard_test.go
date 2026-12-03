@@ -64,8 +64,8 @@ func TestOnboardingAPublicBot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// public, codex, model, effort, no token, no search, images, zone, four limits
-	onboard(t, b, "y", "", "", "", "", "n", "y", "", "", "", "", "")
+	// public, no owner, codex, model, effort, no token, no search, images, zone, four limits, node, packages
+	onboard(t, b, "y", "", "", "", "", "", "n", "y", "", "", "", "", "", "", "")
 	cfg, err := b.Load()
 	if err != nil {
 		t.Fatal(err)

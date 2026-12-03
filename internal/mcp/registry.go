@@ -29,12 +29,14 @@ type state struct {
 	Installed map[string]Installed         `json:"installed,omitempty"`
 	Off       []string                     `json:"off,omitempty"`      // switched-off servers
 	Policies  map[string]map[string]string `json:"policies,omitempty"` // server → tool → allow|ask|deny
+	Public    map[string][]string          `json:"public,omitempty"`   // server → tools open to everyone; replaces the configured list
 }
 
 // Entry is one server as it currently stands.
 type Entry struct {
 	Name, Description, Package string
 	Configured, Off            bool
+	PublicTools                []string // open to everyone; empty = owners only
 }
 
 // Registry combines the servers of the configuration with installed ones.
@@ -54,7 +56,7 @@ func NewRegistry(cfg *config.Config) *Registry {
 // load reads the state on every use, so commands run on the server take effect
 // without a restart.
 func (r *Registry) load() (state, error) {
-	s := state{Installed: map[string]Installed{}, Policies: map[string]map[string]string{}}
+	s := state{Installed: map[string]Installed{}, Policies: map[string]map[string]string{}, Public: map[string][]string{}}
 	raw, err := os.ReadFile(r.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -68,6 +70,9 @@ func (r *Registry) load() (state, error) {
 	}
 	if s.Policies == nil {
 		s.Policies = map[string]map[string]string{}
+	}
+	if s.Public == nil {
+		s.Public = map[string][]string{}
 	}
 	return s, err
 }
@@ -92,11 +97,9 @@ func (r *Registry) change(edit func(*state) error) error {
 	return os.Rename(r.path+".tmp", r.path)
 }
 
-// List returns every server, sorted by name. A public bot has none.
+// List returns every server, sorted by name. Who may use one is decided per
+// conversation, see OpenToAll.
 func (r *Registry) List() []Entry {
-	if r.cfg.Public {
-		return nil
-	}
 	r.mu.Lock()
 	s, err := r.load()
 	r.mu.Unlock()
@@ -105,11 +108,11 @@ func (r *Registry) List() []Entry {
 	}
 	var out []Entry
 	for name, c := range r.cfg.MCP {
-		out = append(out, Entry{Name: name, Description: c.Description, Configured: true, Off: slices.Contains(s.Off, name)})
+		out = append(out, Entry{Name: name, Description: c.Description, Configured: true, Off: slices.Contains(s.Off, name), PublicTools: r.public(&s, name)})
 	}
 	for name, i := range s.Installed {
 		if _, clash := r.cfg.MCP[name]; !clash {
-			out = append(out, Entry{Name: name, Description: "package " + i.Package, Package: i.Package, Off: slices.Contains(s.Off, name)})
+			out = append(out, Entry{Name: name, Description: "package " + i.Package, Package: i.Package, Off: slices.Contains(s.Off, name), PublicTools: r.public(&s, name)})
 		}
 	}
 	slices.SortFunc(out, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
@@ -118,9 +121,6 @@ func (r *Registry) List() []Entry {
 
 // Server returns the usable server of that name, or nil.
 func (r *Registry) Server(name string) *Server {
-	if r.cfg.Public {
-		return nil
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s, err := r.load()
@@ -189,6 +189,71 @@ func (r *Registry) Policy(server, tool string) config.Policy {
 		return c.Policy(tool)
 	}
 	return config.Ask
+}
+
+// public lists the tools of a server that are open to everyone: what was last
+// set by a command, else what the configuration says.
+func (r *Registry) public(s *state, server string) []string {
+	if tools, set := s.Public[server]; set {
+		return tools
+	}
+	return r.cfg.MCP[server].PublicTools
+}
+
+// OpenToAll reports whether a tool may be used outside an owner's direct
+// messages: it was opened explicitly and its policy lets it run without asking.
+func (r *Registry) OpenToAll(server, tool string) bool {
+	r.mu.Lock()
+	s, err := r.load()
+	r.mu.Unlock()
+	return err == nil && slices.Contains(r.public(&s, server), tool) && r.Policy(server, tool) == config.Allow
+}
+
+// SetPublic opens tools to everyone. They then run without asking, since a
+// stranger could only approve their own request.
+func (r *Registry) SetPublic(server string, tools []string) error {
+	if len(tools) == 0 {
+		return errors.New("name the tools to open")
+	}
+	if c, ok := r.cfg.MCP[server]; ok {
+		for _, tool := range tools {
+			if c.Policy(tool) == config.Deny {
+				return fmt.Errorf("%s is denied in the configuration file and cannot be opened here", tool)
+			}
+		}
+	}
+	return r.change(func(s *state) error {
+		if !r.exists(s, server) {
+			return fmt.Errorf("there is no server %s", server)
+		}
+		open := slices.Clone(r.public(s, server))
+		if s.Policies[server] == nil {
+			s.Policies[server] = map[string]string{}
+		}
+		for _, tool := range tools {
+			if !slices.Contains(open, tool) {
+				open = append(open, tool)
+			}
+			s.Policies[server][tool] = "allow"
+		}
+		s.Public[server] = open
+		return nil
+	})
+}
+
+// SetPrivate closes tools to everyone but the owners; without tools, all of them.
+func (r *Registry) SetPrivate(server string, tools []string) error {
+	return r.change(func(s *state) error {
+		if !r.exists(s, server) {
+			return fmt.Errorf("there is no server %s", server)
+		}
+		open := []string{}
+		if len(tools) > 0 {
+			open = slices.DeleteFunc(slices.Clone(r.public(s, server)), func(t string) bool { return slices.Contains(tools, t) })
+		}
+		s.Public[server] = open
+		return nil
+	})
 }
 
 func (r *Registry) exists(s *state, name string) bool {

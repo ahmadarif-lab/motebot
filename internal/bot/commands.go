@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/ahmadarif-lab/motebot/internal/config"
+	"github.com/ahmadarif-lab/motebot/internal/mcp"
 	"github.com/ahmadarif-lab/motebot/internal/telegram"
 )
 
@@ -17,6 +19,8 @@ const mcpHelp = `/mcp — list servers
 /mcp remove <name> — remove an installed server
 /mcp off <server> · /mcp on <server> — switch off or on
 /mcp allow|ask|deny <server> <tool> — change one tool
+/mcp public <server> <tool...> — open tools to everyone, after confirmation
+/mcp private <server> [tool...] — owners only again (no tool = all)
 
 API keys are never sent through Telegram. Store them on the server:
 motebot mcp <bot> env <server> <VARIABLE>`
@@ -24,7 +28,7 @@ motebot mcp <bot> env <server> <VARIABLE>`
 var policyName = map[config.Policy]string{config.Allow: "allow", config.Ask: "ask", config.Deny: "deny"}
 
 // mcpCommand manages servers. Only the caller in onMessage may reach it: an
-// allowed user, in a direct message, on a private bot with chat commands on.
+// owner, in a direct message, on a bot with chat commands on.
 func (b *Bot) mcpCommand(ctx context.Context, to telegram.Target, user int64, args []string) {
 	arg := func(i int) string {
 		if i < len(args) {
@@ -56,7 +60,11 @@ func (b *Bot) mcpCommand(ctx context.Context, to telegram.Target, user int64, ar
 			if !e.Configured {
 				origin = e.Package
 			}
-			lines = append(lines, fmt.Sprintf("• %s (%s, %s)", e.Name, status, origin))
+			reach := "private"
+			if n := len(e.PublicTools); n > 0 {
+				reach = fmt.Sprintf("%d public tools", n)
+			}
+			lines = append(lines, fmt.Sprintf("• %s (%s, %s, %s)", e.Name, status, reach, origin))
 		}
 		if len(lines) == 0 {
 			lines = []string{"No MCP servers yet."}
@@ -76,7 +84,11 @@ func (b *Bot) mcpCommand(ctx context.Context, to telegram.Target, user int64, ar
 		}
 		var lines []string
 		for _, t := range tools {
-			lines = append(lines, fmt.Sprintf("%s — %s", t.Name, policyName[b.mcp.Policy(arg(1), t.Name)]))
+			line := fmt.Sprintf("%s — %s", t.Name, policyName[b.mcp.Policy(arg(1), t.Name)])
+			if b.mcp.OpenToAll(arg(1), t.Name) {
+				line += ", public"
+			}
+			lines = append(lines, line)
 		}
 		b.say(ctx, to, strings.Join(lines, "\n"))
 
@@ -111,6 +123,42 @@ func (b *Bot) mcpCommand(ctx context.Context, to telegram.Target, user int64, ar
 	case "on", "off":
 		log.Printf("mcp %s: %s", arg(0), arg(1))
 		report(b.mcp.Switch(arg(1), arg(0) == "on"), arg(1)+" is now "+arg(0)+".")
+
+	case "public":
+		server := b.mcp.Server(arg(1))
+		if server == nil || len(args) < 3 {
+			b.say(ctx, to, "Usage: /mcp public <server> <tool...> (the server must be on).")
+			return
+		}
+		tools := args[2:]
+		known, err := server.Tools(ctx)
+		if err != nil {
+			report(err, "")
+			return
+		}
+		for _, name := range tools {
+			if !slices.ContainsFunc(known, func(t mcp.Tool) bool { return t.Name == name }) {
+				report(fmt.Errorf("%s has no tool %s", arg(1), name), "")
+				return
+			}
+		}
+		if !confirm("OPEN TO EVERYONE. Anyone who can talk to this bot, also in groups, will run these tools without approval, with your keys.", map[string]any{"server": arg(1), "tools": tools}) {
+			return
+		}
+		log.Printf("mcp public: %s %v", arg(1), tools)
+		report(b.mcp.SetPublic(arg(1), tools), strings.Join(tools, ", ")+" of "+arg(1)+" are now public.")
+
+	case "private":
+		if arg(1) == "" {
+			b.say(ctx, to, mcpHelp)
+			return
+		}
+		log.Printf("mcp private: %s", arg(1))
+		var tools []string
+		if len(args) > 2 {
+			tools = args[2:]
+		}
+		report(b.mcp.SetPrivate(arg(1), tools), arg(1)+" updated: the chosen tools are for owners only.")
 
 	case "allow", "ask", "deny":
 		if arg(1) == "" || arg(2) == "" {

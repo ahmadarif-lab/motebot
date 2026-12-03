@@ -42,6 +42,10 @@ type Server struct {
 	PassEnv     []string `json:"pass_env,omitempty"` // only these variables reach the server
 	Allow       []string `json:"allow,omitempty"`
 	Deny        []string `json:"deny,omitempty"`
+
+	// PublicTools are open to everyone the bot talks to, also in groups. All
+	// other tools exist only in the direct messages of an owner.
+	PublicTools []string `json:"public_tools,omitempty"`
 }
 
 func (s Server) Policy(tool string) Policy {
@@ -59,7 +63,10 @@ type Limits struct {
 	MessagesPerHour     int `json:"messages_per_hour,omitempty"`
 	ImagesPerUserHour   int `json:"images_per_user_hour,omitempty"`
 	ImagesPerHour       int `json:"images_per_hour,omitempty"`
-	ToolRounds          int `json:"tool_rounds,omitempty"`
+	// Calls to MCP tools outside the owner's direct messages.
+	ToolCallsPerUserHour int `json:"tool_calls_per_user_hour,omitempty"`
+	ToolCallsPerHour     int `json:"tool_calls_per_hour,omitempty"`
+	ToolRounds           int `json:"tool_rounds,omitempty"`
 }
 
 type Config struct {
@@ -72,12 +79,14 @@ type Config struct {
 	Effort   string `json:"reasoning_effort,omitempty"`
 	Timezone string `json:"timezone,omitempty"`
 
-	// A public bot answers anyone and may not have MCP servers.
+	// A public bot answers anyone. AllowedUsers are the owners: required for a
+	// private bot, optional for a public one (without them nobody manages it
+	// from chat and only public tools can be reached).
 	Public       bool    `json:"public"`
-	AllowedUsers []int64 `json:"allowed_users,omitempty"` // required when not public
+	AllowedUsers []int64 `json:"allowed_users,omitempty"`
 
 	PromptFiles        []string `json:"prompt_files,omitempty"`         // every chat
-	PrivatePromptFiles []string `json:"private_prompt_files,omitempty"` // direct messages of allowed users only
+	PrivatePromptFiles []string `json:"private_prompt_files,omitempty"` // direct messages of owners only
 
 	Search bool   `json:"search"`
 	Images bool   `json:"images"` // needs a ChatGPT sign-in, whatever the provider
@@ -143,6 +152,14 @@ func (c *Config) Defaults() {
 	if c.Limits.ToolRounds <= 0 {
 		c.Limits.ToolRounds = 8
 	}
+	if c.Public {
+		if c.Limits.ToolCallsPerUserHour <= 0 {
+			c.Limits.ToolCallsPerUserHour = 20
+		}
+		if c.Limits.ToolCallsPerHour <= 0 {
+			c.Limits.ToolCallsPerHour = 200
+		}
+	}
 }
 
 func (c *Config) Validate() error {
@@ -162,14 +179,12 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: %w", err)
 		}
 	}
-	if c.Public && (len(c.MCP) > 0 || c.MCPChatCommands) {
-		return errors.New("config: a public bot may not have MCP servers")
-	}
 	if !c.Public && len(c.AllowedUsers) == 0 {
 		return errors.New("config: a private bot needs allowed_users")
 	}
-	if c.Public && len(c.PrivatePromptFiles) > 0 {
-		return errors.New("config: a public bot has no private prompt files")
+	owned := len(c.AllowedUsers) > 0
+	if !owned && (c.MCPChatCommands || len(c.PrivatePromptFiles) > 0) {
+		return errors.New("config: chat commands and private prompt files need an owner in allowed_users")
 	}
 	if c.Public && (c.Limits.MessagesPerUserHour <= 0 || c.Limits.MessagesPerHour <= 0 || (c.Images && (c.Limits.ImagesPerUserHour <= 0 || c.Limits.ImagesPerHour <= 0))) {
 		return errors.New("config: a public bot needs message and image limits")
@@ -177,6 +192,15 @@ func (c *Config) Validate() error {
 	for name, s := range c.MCP {
 		if !ServerName.MatchString(name) || s.Command == "" {
 			return fmt.Errorf("config: MCP server %q needs a short lowercase name and a command", name)
+		}
+		if !owned && len(s.PublicTools) == 0 {
+			return fmt.Errorf("config: %q has no public tools and the bot has no owner, so nobody could use it", name)
+		}
+		// Strangers cannot be asked for approval: they would approve themselves.
+		for _, tool := range s.PublicTools {
+			if s.Policy(tool) != Allow {
+				return fmt.Errorf("config: %q: public tool %q must also be in allow", name, tool)
+			}
 		}
 	}
 	return nil

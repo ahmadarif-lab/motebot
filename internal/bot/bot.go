@@ -1,9 +1,10 @@
 // Package bot decides who is answered, with which abilities.
 //
 // The rules that keep the bot safe are enforced here, not left to the model:
-//   - a public bot has no MCP tools at all (the configuration is refused);
-//   - a private bot offers MCP tools only in a direct message of an allowed user;
-//   - a tool that is not explicitly allowed needs that user's approval per call;
+//   - MCP tools exist in the direct messages of an owner; anyone else, and any
+//     group, only gets the tools an owner opened explicitly;
+//   - a tool that is not explicitly allowed needs the owner's approval per call;
+//   - only an owner, typing a command, can install servers or open tools;
 //   - nothing the model writes can make a file on this machine be read or sent.
 package bot
 
@@ -234,7 +235,7 @@ type request struct {
 	text    string
 	quoted  string
 	group   bool
-	private bool // a direct message of an allowed user on a private bot
+	private bool // a direct message of an owner
 }
 
 func (b *Bot) onMessage(ctx context.Context, m *telegram.Message) {
@@ -269,7 +270,8 @@ func (b *Bot) onMessage(ctx context.Context, m *telegram.Message) {
 		to.ReplyTo = m.ID
 	}
 	user := strconv.FormatInt(m.From.ID, 10)
-	if !b.cfg.Public && !b.cfg.Allowed(m.From.ID) {
+	owner := b.cfg.Allowed(m.From.ID)
+	if !b.cfg.Public && !owner {
 		if direct && b.limits.take(quota{"stranger:" + user, 1}) {
 			b.say(ctx, to, "This is a private bot.")
 		}
@@ -280,11 +282,11 @@ func (b *Bot) onMessage(ctx context.Context, m *telegram.Message) {
 	switch command {
 	case "":
 	case "start", "help":
-		b.say(ctx, to, b.help())
+		b.say(ctx, to, b.help(owner && direct))
 		return
 	case "mcp":
 		// Typed by a person and handled here: the model has no way to reach these.
-		if b.cfg.MCPChatCommands && !b.cfg.Public && direct && b.cfg.Allowed(m.From.ID) {
+		if b.cfg.MCPChatCommands && direct && owner {
 			b.mcpCommand(ctx, to, m.From.ID, strings.Fields(text)[1:])
 		}
 		return
@@ -307,14 +309,16 @@ func (b *Bot) onMessage(ctx context.Context, m *telegram.Message) {
 		}
 		return
 	}
-	if !b.limits.take(quota{"msg:" + user, b.cfg.Limits.MessagesPerUserHour}, quota{"msg", b.cfg.Limits.MessagesPerHour}) {
+	// The owners of a public bot are not held to the limits meant for strangers.
+	unlimited := b.cfg.Public && owner
+	if !unlimited && !b.limits.take(quota{"msg:" + user, b.cfg.Limits.MessagesPerUserHour}, quota{"msg", b.cfg.Limits.MessagesPerHour}) {
 		if b.limits.take(quota{"warned:" + user, 1}) {
 			b.say(ctx, to, "You reached the hourly message limit. Please try again later.")
 		}
 		return
 	}
 
-	req := request{to: to, from: *m.From, text: truncate(text, maxInput), group: group, private: !b.cfg.Public && direct && b.cfg.Allowed(m.From.ID)}
+	req := request{to: to, from: *m.From, text: truncate(text, maxInput), group: group, private: direct && owner}
 	if m.ReplyTo != nil {
 		req.quoted = truncate(m.ReplyTo.Text, 1500)
 	}
@@ -348,7 +352,7 @@ func (b *Bot) session(key string) *session {
 	return s
 }
 
-func (b *Bot) help() string {
+func (b *Bot) help(owner bool) string {
 	abilities := []string{"answer questions"}
 	if b.cfg.Search {
 		abilities = append(abilities, "search the web")
@@ -357,8 +361,8 @@ func (b *Bot) help() string {
 		abilities = append(abilities, "create images")
 	}
 	help := "I can " + strings.Join(abilities, ", ") + ".\nIn groups, mention me or reply to my message.\n/reset starts a new conversation."
-	if b.cfg.MCPChatCommands {
-		help += "\n/mcp manages tool servers (owner, direct message only)."
+	if b.cfg.MCPChatCommands && owner {
+		help += "\n/mcp manages tool servers."
 	}
 	return help
 }

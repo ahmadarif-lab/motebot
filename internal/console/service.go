@@ -86,7 +86,7 @@ func install(b Bot, out io.Writer) error {
 	}
 	// A public bot is small; a private one also runs MCP servers.
 	memory := "800M"
-	if cfg.Public {
+	if cfg.Public && len(cfg.MCP) == 0 && !cfg.MCPChatCommands {
 		memory = "200M"
 	}
 	dropIn := "/etc/systemd/system/" + b.Unit() + ".service.d"

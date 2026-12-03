@@ -11,7 +11,8 @@ while in use), and rules that keep it safe even when the model is talked into so
 - Chat, web search (Brave Search) and image generation
 - Providers: ChatGPT (Codex sign-in), DeepSeek, Z.ai, or any Chat Completions compatible API
 - Public bots and private, personal bots from the same program
-- MCP servers for private bots, started only when needed and stopped when idle
+- Any MCP server: its owner decides which tools are private and which are open to everyone
+- MCP servers are started only when needed and stopped when idle
 - Approval buttons for tool calls, per-tool allow / ask / deny
 - Guided onboarding and one-command installation as a systemd service
 
@@ -54,13 +55,14 @@ The rules are enforced in code, not left to the model.
 
 | Rule | How |
 |---|---|
-| A public bot cannot use MCP servers | Such a configuration is refused |
-| A private bot answers only the listed users | Others get one short notice per hour |
-| Tools of MCP servers exist only in a direct message with an allowed user | Never in groups, and neither are private notes |
+| A private bot answers only its owners | Others get one short notice per hour |
+| MCP tools and private notes exist in an owner's direct messages | Everyone else, and every group, only gets tools an owner opened explicitly |
+| Only an owner can install servers or open tools | By typing a command or on the server; the model cannot |
+| A tool open to others never asks, and a tool that asks is never open | A stranger could only approve their own request |
 | Every MCP tool is *allow*, *deny* or, by default, *ask* | Asking shows the exact arguments with Allow and Deny buttons; no answer means no |
 | The model cannot reach the file system | Replies are plain text, images are uploaded from memory, and there is no file or shell tool |
 | MCP servers never see the bot's keys | They get a basic environment and only the variables listed for them |
-| Public bots are rate limited | Messages and images, per user and in total |
+| Strangers are rate limited | Messages, images and tool calls, per user and in total |
 
 As a service, each bot runs as its own user, sandboxed by systemd (`ProtectHome`,
 `ProtectSystem=strict`, no capabilities, a memory limit). The secrets file is readable by root only and
@@ -110,9 +112,10 @@ addressed to it are neither answered nor remembered.
 
 ## MCP servers
 
-Private bots can use [Model Context Protocol](https://modelcontextprotocol.io) servers over stdio. A
-server's tools are loaded into a conversation only when the model asks for that server, which keeps
-requests small, and its process stops after `mcp_idle_minutes` without use.
+Every bot can use [Model Context Protocol](https://modelcontextprotocol.io) servers over stdio. Each bot
+has its own list, settings, keys and limits. A server's tools are loaded into a conversation only when
+the model asks for that server, which keeps requests small, and its process stops after
+`mcp_idle_minutes` without use.
 
 On the server:
 
@@ -120,17 +123,30 @@ On the server:
 sudo motebot mcp personal add @modelcontextprotocol/server-memory
 sudo motebot mcp personal env memory SOME_API_KEY      # value read from standard input
 sudo motebot mcp personal tools memory
-sudo motebot mcp personal allow memory read_graph
-sudo motebot mcp personal list
+sudo motebot mcp personal allow memory read_graph      # run without asking
+sudo motebot mcp personal public memory read_graph     # open to everyone
+sudo motebot mcp personal private memory               # owners only again
 ```
 
-With `mcp_chat_commands` on, an allowed user can do the same from a direct message with `/mcp`. These
-commands are handled by the program; the model cannot call them, and API keys are never sent through
-Telegram.
+With `mcp_chat_commands` on, an owner can do the same from a direct message with `/mcp`. These commands
+are handled by the program; the model cannot call them, and API keys are never sent through Telegram.
+
+### Private and public tools
+
+| | Owner, direct message | Anyone else, and groups |
+|---|---|---|
+| Newly installed server | every tool, asking first | nothing |
+| Tool set to `allow` | runs | nothing |
+| Tool made `public` | runs | runs, within the hourly limits |
+| Tool set to `deny` | blocked | blocked |
+
+**A public tool can be run by anyone who can talk to the bot, with your keys and in your name.** Open
+only tools that are harmless in a stranger's hands, never ones that read personal data or change
+something.
 
 Packages come only from the npm registry, are pinned to the version you confirmed and are installed with
 `--ignore-scripts`. Servers that are not npm packages can be listed under `mcp_servers` in the
-configuration file; tools denied there cannot be opened from a command.
+configuration file (`public_tools` opens tools there); tools denied there cannot be opened by a command.
 
 ## Configuration
 
@@ -139,13 +155,13 @@ One JSON file per bot. Unknown settings are rejected, so a typo cannot silently 
 
 | Setting | Meaning |
 |---|---|
-| `public` | Answer anyone. Excludes MCP and requires limits |
-| `allowed_users` | Telegram user ids of a private bot |
+| `public` | Answer anyone; requires message limits |
+| `allowed_users` | Owners' Telegram user ids. Required for a private bot, optional for a public one |
 | `provider`, `model`, `base_url`, `reasoning_effort` | Which model answers |
 | `prompt_files` | Instructions used in every chat |
-| `private_prompt_files` | Added only in direct messages with allowed users |
+| `private_prompt_files` | Added only in an owner's direct messages |
 | `search`, `images` | Switch the built-in abilities |
-| `limits` | `messages_per_user_hour`, `messages_per_hour`, `images_per_user_hour`, `images_per_hour`, `tool_rounds` |
+| `limits` | `messages_per_user_hour`, `messages_per_hour`, `images_per_user_hour`, `images_per_hour`, `tool_calls_per_user_hour`, `tool_calls_per_hour`, `tool_rounds` |
 | `mcp_servers`, `mcp_chat_commands`, `mcp_idle_minutes`, `node_dir` | MCP |
 | `timezone` | Time zone told to the model |
 

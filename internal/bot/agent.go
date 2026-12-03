@@ -38,7 +38,7 @@ func (b *Bot) instructions(r request) string {
 		info += " This is a group chat: every member reads your answer."
 	}
 	info += "\nAnswer in plain text without Markdown. You cannot read or send files; images can only be sent with the generate_image tool."
-	if servers := b.usable(); r.private && len(servers) > 0 {
+	if servers := b.usable(r); len(servers) > 0 {
 		info += "\nMore tools are available after loading them with load_tools:"
 		for _, server := range servers {
 			info += "\n- " + server.Name + ": " + server.Description
@@ -48,9 +48,18 @@ func (b *Bot) instructions(r request) string {
 	return strings.Join(append(parts, info), "\n\n")
 }
 
-// usable lists the MCP servers that are switched on.
-func (b *Bot) usable() []mcp.Entry {
-	return slices.DeleteFunc(b.mcp.List(), func(e mcp.Entry) bool { return e.Off })
+// usable lists the MCP servers this conversation may reach: all that are on in
+// an owner's direct messages, elsewhere only those with tools open to all.
+func (b *Bot) usable(r request) []mcp.Entry {
+	return slices.DeleteFunc(b.mcp.List(), func(e mcp.Entry) bool { return e.Off || (!r.private && len(e.PublicTools) == 0) })
+}
+
+// offered reports whether a tool of a server may be used in this conversation.
+func (b *Bot) offered(r request, server, tool string) bool {
+	if r.private {
+		return b.mcp.Policy(server, tool) != config.Deny
+	}
+	return b.mcp.OpenToAll(server, tool)
 }
 
 func function(name, description, parameters string) llm.Function {
@@ -66,8 +75,8 @@ func (b *Bot) tools(ctx context.Context, s *session, r request) []llm.Function {
 	if b.cfg.Images {
 		out = append(out, function("generate_image", "Create one image from a description; it is sent to the chat right away.", `{"type":"object","properties":{"prompt":{"type":"string","description":"description of the image, at most 1000 characters"}},"required":["prompt"]}`))
 	}
-	servers := b.usable()
-	if !r.private || len(servers) == 0 {
+	servers := b.usable(r)
+	if len(servers) == 0 {
 		return out
 	}
 	var names []string
@@ -88,7 +97,7 @@ func (b *Bot) tools(ctx context.Context, s *session, r request) []llm.Function {
 		}
 		for _, t := range list {
 			full := name + "__" + t.Name
-			if b.mcp.Policy(name, t.Name) == config.Deny || len(full) > 64 {
+			if !b.offered(r, name, t.Name) || len(full) > 64 {
 				continue
 			}
 			schema := t.InputSchema
@@ -199,7 +208,7 @@ func (b *Bot) execute(ctx context.Context, s *session, r request, call llm.Call,
 			return "The image description is empty."
 		}
 		user := strconv.FormatInt(r.from.ID, 10)
-		if !b.limits.take(quota{"img:" + user, b.cfg.Limits.ImagesPerUserHour}, quota{"img", b.cfg.Limits.ImagesPerHour}) {
+		if !(b.cfg.Public && r.private) && !b.limits.take(quota{"img:" + user, b.cfg.Limits.ImagesPerUserHour}, quota{"img", b.cfg.Limits.ImagesPerHour}) {
 			return "The hourly image limit is reached. Tell the user to try again later."
 		}
 		b.tg.Action(ctx, r.to, "upload_photo")
@@ -220,13 +229,20 @@ func (b *Bot) execute(ctx context.Context, s *session, r request, call llm.Call,
 	}
 
 	// Everything below belongs to MCP.
-	if !r.private {
+	allowed := b.usable(r)
+	if len(allowed) == 0 {
 		return "This tool is not available in this conversation."
 	}
+	reachable := func(name string) *mcp.Server {
+		if !slices.ContainsFunc(allowed, func(e mcp.Entry) bool { return e.Name == name }) {
+			return nil
+		}
+		return b.mcp.Server(name)
+	}
 	if call.Name == "load_tools" {
-		server := b.mcp.Server(args.Server)
+		server := reachable(args.Server)
 		if server == nil {
-			return "Unknown server."
+			return "Unknown server, or not available here."
 		}
 		ctx, cancel := context.WithTimeout(ctx, toolTimeout)
 		defer cancel()
@@ -236,10 +252,16 @@ func (b *Bot) execute(ctx context.Context, s *session, r request, call llm.Call,
 			return "The tool server could not be started."
 		}
 		s.loaded[args.Server] = true
-		return fmt.Sprintf("%d tools of %s are loaded.", len(list), args.Server)
+		n := 0
+		for _, t := range list {
+			if b.offered(r, args.Server, t.Name) {
+				n++
+			}
+		}
+		return fmt.Sprintf("%d tools of %s are loaded.", n, args.Server)
 	}
 	name, tool, found := strings.Cut(call.Name, "__")
-	server := b.mcp.Server(name)
+	server := reachable(name)
 	if !found || server == nil || !s.loaded[name] {
 		return "Unknown tool, or its server is not loaded."
 	}
@@ -250,6 +272,16 @@ func (b *Bot) execute(ctx context.Context, s *session, r request, call llm.Call,
 	arguments := json.RawMessage(call.Arguments)
 	if !json.Valid(arguments) {
 		arguments = json.RawMessage(`{}`)
+	}
+	if !r.private {
+		if !b.mcp.OpenToAll(name, tool) {
+			log.Printf("tool %s: not open here", call.Name)
+			return "This tool is not available in this conversation."
+		}
+		user := strconv.FormatInt(r.from.ID, 10)
+		if !b.limits.take(quota{"tool:" + user, b.cfg.Limits.ToolCallsPerUserHour}, quota{"tool", b.cfg.Limits.ToolCallsPerHour}) {
+			return "The hourly tool limit is reached. Tell the user to try again later."
+		}
 	}
 	switch b.mcp.Policy(name, tool) {
 	case config.Deny:

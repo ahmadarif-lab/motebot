@@ -44,21 +44,24 @@ func Onboard(ctx context.Context, b Bot, in io.Reader, out io.Writer) error {
 	a := newAsker(in, out)
 
 	fmt.Fprintf(out, "Setting up %q in %s. Press Enter to keep the value in brackets.\n\n", b.Name, b.Dir)
-	cfg.Public = a.yes("Public bot (answers anyone, no MCP)?", cfg.Public)
-	if !cfg.Public {
-		var current []string
-		for _, id := range cfg.AllowedUsers {
-			current = append(current, strconv.FormatInt(id, 10))
-		}
-		cfg.AllowedUsers = nil
-		for _, part := range strings.FieldsFunc(a.text("Telegram user ids allowed to use it (comma separated)", strings.Join(current, ",")), func(r rune) bool { return r == ',' || r == ' ' }) {
-			id, err := strconv.ParseInt(part, 10, 64)
-			if err != nil || id <= 0 {
-				return fmt.Errorf("%q is not a user id", part)
-			}
-			cfg.AllowedUsers = append(cfg.AllowedUsers, id)
-		}
+	cfg.Public = a.yes("Public bot (answers anyone)?", cfg.Public)
+	var current []string
+	for _, id := range cfg.AllowedUsers {
+		current = append(current, strconv.FormatInt(id, 10))
 	}
+	question := "Telegram user ids allowed to use it (comma separated)"
+	if cfg.Public {
+		question = "Your Telegram user id as owner (optional; needed to manage it from chat)"
+	}
+	cfg.AllowedUsers = nil
+	for _, part := range strings.FieldsFunc(a.text(question, strings.Join(current, ",")), func(r rune) bool { return r == ',' || r == ' ' }) {
+		id, err := strconv.ParseInt(part, 10, 64)
+		if err != nil || id <= 0 {
+			return fmt.Errorf("%q is not a user id", part)
+		}
+		cfg.AllowedUsers = append(cfg.AllowedUsers, id)
+	}
+	owned := len(cfg.AllowedUsers) > 0
 
 	providers := []string{"codex", "deepseek", "zai", "openai"}
 	previous := cfg.Provider
@@ -103,7 +106,6 @@ func Onboard(ctx context.Context, b Bot, in io.Reader, out io.Writer) error {
 	cfg.Timezone = a.text("Time zone (for example Asia/Jakarta; empty = server's)", cfg.Timezone)
 
 	if cfg.Public {
-		cfg.MCP, cfg.MCPChatCommands, cfg.AllowedUsers, cfg.PrivatePromptFiles = nil, false, nil, nil
 		number := func(question string, current, fallback int) int {
 			if current <= 0 {
 				current = fallback
@@ -121,21 +123,26 @@ func Onboard(ctx context.Context, b Bot, in io.Reader, out io.Writer) error {
 			l.ImagesPerUserHour = number("Images per user per hour", l.ImagesPerUserHour, 5)
 			l.ImagesPerHour = number("Images per hour, all users", l.ImagesPerHour, 30)
 		}
-		l.ToolRounds = 4
-	} else {
+		if len(cfg.MCP) > 0 {
+			l.ToolCallsPerUserHour = number("Public MCP tool calls per user per hour", l.ToolCallsPerUserHour, 20)
+			l.ToolCallsPerHour = number("Public MCP tool calls per hour, all users", l.ToolCallsPerHour, 200)
+		}
+		if l.ToolRounds <= 0 {
+			l.ToolRounds = 6
+		}
+	} else if cfg.Limits.ToolRounds <= 0 {
+		cfg.Limits.ToolRounds = 16
+	}
+	if owned {
 		cfg.MCPChatCommands = a.yes("Manage MCP servers from Telegram with /mcp?", cfg.MCPChatCommands || !existing)
-		if node, err := exec.LookPath("node"); err == nil && cfg.NodeDir == "" {
-			cfg.NodeDir = filepath.Dir(node)
-		}
-		cfg.NodeDir = a.text("Folder with node and npm (for MCP packages)", cfg.NodeDir)
-		if cfg.Limits.ToolRounds <= 0 {
-			cfg.Limits.ToolRounds = 16
-		}
+	} else {
+		cfg.MCPChatCommands, cfg.PrivatePromptFiles = false, nil
 	}
-	var packages []string
-	if !cfg.Public {
-		packages = strings.Fields(a.text("MCP packages from npm to add now (space separated, empty = none)", ""))
+	if node, err := exec.LookPath("node"); err == nil && cfg.NodeDir == "" {
+		cfg.NodeDir = filepath.Dir(node)
 	}
+	cfg.NodeDir = a.text("Folder with node and npm (for MCP packages)", cfg.NodeDir)
+	packages := strings.Fields(a.text("MCP packages from npm to add now (space separated, empty = none)", ""))
 	if a.err != nil {
 		return a.err
 	}
@@ -153,7 +160,7 @@ func Onboard(ctx context.Context, b Bot, in io.Reader, out io.Writer) error {
 			return err
 		}
 	}
-	if !cfg.Public && len(cfg.PrivatePromptFiles) == 0 {
+	if owned && len(cfg.PrivatePromptFiles) == 0 {
 		cfg.PrivatePromptFiles = []string{b.PrivatePrompt()}
 		if err := create(b.PrivatePrompt(), "# Notes used only in your direct messages with the bot.\n"); err != nil {
 			return err

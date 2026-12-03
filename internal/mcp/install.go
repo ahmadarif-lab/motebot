@@ -52,9 +52,6 @@ func (r *Registry) npm(ctx context.Context, dir string, args ...string) ([]byte,
 // Lookup resolves what would be installed, down to the exact version.
 func (r *Registry) Lookup(ctx context.Context, spec, name string) (Candidate, error) {
 	var c Candidate
-	if r.cfg.Public {
-		return c, errors.New("a public bot cannot install MCP servers")
-	}
 	m := packageSpec.FindStringSubmatch(spec)
 	if m == nil {
 		return c, errors.New("give an npm package name, for example @scope/name or name@1.2.3")
@@ -104,7 +101,7 @@ func (r *Registry) Lookup(ctx context.Context, spec, name string) (Candidate, er
 // Install fetches the looked-up version without running its install scripts and
 // checks that it answers as an MCP server.
 func (r *Registry) Install(ctx context.Context, c Candidate) ([]Tool, error) {
-	if r.cfg.Public || !config.ServerName.MatchString(c.Server) || !packageSpec.MatchString(c.Package+"@"+c.Version) {
+	if !config.ServerName.MatchString(c.Server) || !packageSpec.MatchString(c.Package+"@"+c.Version) {
 		return nil, errors.New("invalid install request")
 	}
 	dir := filepath.Join(r.cfg.StateDir, "mcp-packages", c.Server)
@@ -159,6 +156,7 @@ func (r *Registry) install(ctx context.Context, c Candidate, dir string) ([]Tool
 	err = r.change(func(s *state) error {
 		s.Installed[c.Server] = Installed{Package: c.Package + "@" + c.Version, Command: filepath.Join(r.cfg.NodeDir, "node"), Args: []string{path}}
 		delete(s.Policies, c.Server) // a new server starts with everything asked
+		delete(s.Public, c.Server)   // and with nothing open to others
 		s.Off = slices.DeleteFunc(s.Off, func(n string) bool { return n == c.Server })
 		return nil
 	})
@@ -193,6 +191,7 @@ func (r *Registry) Remove(name string) error {
 		}
 		delete(s.Installed, name)
 		delete(s.Policies, name)
+		delete(s.Public, name)
 		s.Off = slices.DeleteFunc(s.Off, func(n string) bool { return n == name })
 		return nil
 	})

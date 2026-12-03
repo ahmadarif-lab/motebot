@@ -20,16 +20,15 @@ const mcpUsage = `usage: motebot mcp <bot> <action>
   remove <name>
   on <server> | off <server>
   allow | ask | deny <server> <tool>
+  public <server> <tool...>    open tools to everyone the bot talks to
+  private <server> [tool...]   owners only again (no tool = all)
   env <server> <VARIABLE>      store a secret (value read from standard input)`
 
-// MCP manages the servers of a private bot.
+// MCP manages the servers of a bot.
 func MCP(ctx context.Context, b Bot, args []string, in io.Reader, out io.Writer) error {
 	cfg, err := b.Load()
 	if err != nil {
 		return err
-	}
-	if cfg.Public {
-		return errors.New("a public bot has no MCP servers")
 	}
 	if dropped, err := asOwner(b, cfg.StateDir, append([]string{"-dir", b.Dir, "mcp", b.Name}, args...)); dropped || err != nil {
 		return err
@@ -57,7 +56,7 @@ func MCP(ctx context.Context, b Bot, args []string, in io.Reader, out io.Writer)
 	switch {
 	case arg(0) == "list":
 		for _, e := range r.List() {
-			fmt.Fprintf(out, "%s\ton=%v\t%s\n", e.Name, !e.Off, e.Description)
+			fmt.Fprintf(out, "%s\ton=%v\tpublic tools=%d\t%s\n", e.Name, !e.Off, len(e.PublicTools), e.Description)
 		}
 		return nil
 	case arg(0) == "tools" && arg(1) != "":
@@ -71,7 +70,11 @@ func MCP(ctx context.Context, b Bot, args []string, in io.Reader, out io.Writer)
 		}
 		names := map[int]string{0: "ask", 1: "allow", 2: "deny"}
 		for _, t := range tools {
-			fmt.Fprintf(out, "%s\t%s\n", t.Name, names[int(r.Policy(arg(1), t.Name))])
+			open := ""
+			if r.OpenToAll(arg(1), t.Name) {
+				open = "\tpublic"
+			}
+			fmt.Fprintf(out, "%s\t%s%s\n", t.Name, names[int(r.Policy(arg(1), t.Name))], open)
 		}
 		return nil
 	case arg(0) == "add" && arg(1) != "":
@@ -94,6 +97,18 @@ func MCP(ctx context.Context, b Bot, args []string, in io.Reader, out io.Writer)
 		return r.Remove(arg(1))
 	case (arg(0) == "on" || arg(0) == "off") && arg(1) != "":
 		return r.Switch(arg(1), arg(0) == "on")
+	case arg(0) == "public" && arg(2) != "":
+		fmt.Fprintf(out, "Anyone who can talk to this bot will run %s of %s without approval. Continue? [y/N] ", strings.Join(args[2:], ", "), arg(1))
+		if answer, err := line(); err != nil || !strings.EqualFold(answer, "y") {
+			return errors.New("nothing changed")
+		}
+		return r.SetPublic(arg(1), args[2:])
+	case arg(0) == "private" && arg(1) != "":
+		var tools []string
+		if len(args) > 2 {
+			tools = args[2:]
+		}
+		return r.SetPrivate(arg(1), tools)
 	case (arg(0) == "allow" || arg(0) == "ask" || arg(0) == "deny") && arg(2) != "":
 		return r.SetPolicy(arg(1), arg(2), arg(0))
 	case arg(0) == "env" && arg(2) != "":
