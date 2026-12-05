@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,8 @@ type Bot struct {
 
 	// ApprovalTimeout is how long an approval request waits; no answer means no.
 	ApprovalTimeout time.Duration
+	// AlbumWait is how long to wait for the next file of an album.
+	AlbumWait time.Duration
 
 	me        telegram.User
 	limits    *limiter
@@ -65,6 +68,7 @@ type Bot struct {
 
 	mu       sync.Mutex
 	sessions map[string]*session
+	albums   map[string]*album
 }
 
 type session struct {
@@ -110,7 +114,7 @@ func NewWith(cfg *config.Config, tg *telegram.Client, model llm.Model, images Im
 		cfg: cfg, tg: tg, model: model, images: images, search: searcher,
 		mcp: mcp.NewRegistry(cfg), limits: newLimiter(), sessions: map[string]*session{},
 		approvals: approvals{waiting: map[string]pending{}}, ApprovalTimeout: 5 * time.Minute,
-		slots: make(chan struct{}, concurrency),
+		slots: make(chan struct{}, concurrency), albums: map[string]*album{}, AlbumWait: 1500 * time.Millisecond,
 	}
 	var err error
 	if b.prompt, err = read(cfg.PromptFiles); err != nil {
@@ -235,6 +239,8 @@ type request struct {
 	from    telegram.User
 	text    string
 	quoted  string
+	files   []llm.File // pictures and PDF of this message and the one replied to
+	docs    []string   // text of other attached files
 	group   bool
 	private bool // a direct message of an owner
 }
@@ -248,10 +254,16 @@ func (b *Bot) onMessage(ctx context.Context, m *telegram.Message) {
 	if !direct && !group {
 		return
 	}
-	text := m.Text
-	if text == "" {
-		text = m.Caption
+	messages := b.gather(ctx, m)
+	if messages == nil {
+		return // part of an album that another call handles
 	}
+	// An album has its caption on one of its messages.
+	m = messages[0]
+	if i := slices.IndexFunc(messages, func(x *telegram.Message) bool { return x.Caption != "" }); i >= 0 {
+		m = messages[i]
+	}
+	text := said(m)
 	mention := "@" + b.me.Username
 	mentioned := containsMention(text, mention)
 	repliedTo := m.ReplyTo != nil && m.ReplyTo.From != nil && m.ReplyTo.From.ID == b.me.ID
@@ -304,9 +316,11 @@ func (b *Bot) onMessage(ctx context.Context, m *telegram.Message) {
 		return
 	}
 	text = strings.TrimSpace(removeMention(text, mention))
-	if text == "" {
+	attached := slices.ContainsFunc(messages, hasMedia)
+	// Mentioning the bot in a reply to a file is a question about that file.
+	if text == "" && !attached && (m.ReplyTo == nil || !hasMedia(m.ReplyTo)) {
 		if direct {
-			b.say(ctx, to, "I can only read text messages for now.")
+			b.say(ctx, to, readable)
 		}
 		return
 	}
@@ -321,7 +335,7 @@ func (b *Bot) onMessage(ctx context.Context, m *telegram.Message) {
 
 	req := request{to: to, from: *m.From, text: truncate(text, maxInput), group: group, private: direct && owner}
 	if m.ReplyTo != nil {
-		req.quoted = truncate(m.ReplyTo.Text, 1500)
+		req.quoted = truncate(said(m.ReplyTo), 1500)
 	}
 	s := b.session(key)
 	if !s.busy.TryLock() {
@@ -336,10 +350,44 @@ func (b *Bot) onMessage(ctx context.Context, m *telegram.Message) {
 		return
 	}
 	s.last = time.Now()
+
+	var got received
+	if attached || (m.ReplyTo != nil && hasMedia(m.ReplyTo)) {
+		b.tg.Action(ctx, to, "typing")
+		for _, part := range messages {
+			b.download(ctx, &got, part)
+		}
+		if len(got.problems) > 0 {
+			b.say(ctx, to, strings.Join(got.problems, "\n"))
+			if req.text == "" && len(got.files)+len(got.documents) == 0 {
+				return
+			}
+		}
+		if m.ReplyTo != nil {
+			b.download(ctx, &got, m.ReplyTo)
+		}
+	}
+	req.files, req.docs = got.files, got.documents
+	if len(got.problems) > 0 {
+		req.docs = append(req.docs, "(Files that could not be read: "+strings.Join(got.problems, " ")+")")
+	}
 	if err := b.converse(ctx, s, req); err != nil && ctx.Err() == nil {
 		log.Printf("conversation failed: %v", err)
-		b.say(ctx, to, "Sorry, something went wrong. Please try again shortly.")
+		if len(req.files) > 0 {
+			b.say(ctx, to, "Sorry, that did not work. The configured model may not be able to read this attachment; please try again or send it another way.")
+		} else {
+			b.say(ctx, to, "Sorry, something went wrong. Please try again shortly.")
+		}
 	}
+	b.boundMemory(s)
+}
+
+// said is what a message says: its text, or the caption of its file.
+func said(m *telegram.Message) string {
+	if m.Text != "" {
+		return m.Text
+	}
+	return m.Caption
 }
 
 func (b *Bot) session(key string) *session {

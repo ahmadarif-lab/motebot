@@ -1,6 +1,6 @@
 // Package telegram is the small part of the Bot API this program uses. Replies
-// are always plain text and files are only ever sent from memory: there is no
-// way to make it upload something from disk.
+// are always plain text, and files are received into and sent from memory only:
+// there is no way to make it upload something from disk.
 package telegram
 
 import (
@@ -19,6 +19,12 @@ import (
 )
 
 const messageLimit = 4000
+
+// MaxDownload is the largest file the Bot API lets a bot fetch.
+const MaxDownload = 20 << 20
+
+// ErrTooLarge is returned for a file above the size asked for.
+var ErrTooLarge = errors.New("the file is too large")
 
 type User struct {
 	ID        int64  `json:"id"`
@@ -43,6 +49,21 @@ type Message struct {
 	Text     string   `json:"text"`
 	Caption  string   `json:"caption"`
 	ReplyTo  *Message `json:"reply_to_message"`
+
+	Photo      []Photo   `json:"photo"` // one picture in several sizes, smallest first
+	Document   *Document `json:"document"`
+	MediaGroup string    `json:"media_group_id"` // shared by the messages of one album
+}
+
+type Photo struct {
+	FileID string `json:"file_id"`
+	Size   int64  `json:"file_size"`
+}
+
+type Document struct {
+	FileID string `json:"file_id"`
+	Name   string `json:"file_name"`
+	Size   int64  `json:"file_size"`
 }
 
 type Callback struct {
@@ -128,6 +149,40 @@ func (c *Client) Updates(ctx context.Context, offset int64) ([]Update, error) {
 	var u []Update
 	err := c.call(ctx, "getUpdates", map[string]any{"offset": offset, "timeout": 50, "allowed_updates": []string{"message", "callback_query"}}, &u)
 	return u, err
+}
+
+// Download fetches a file somebody sent, of at most max bytes.
+func (c *Client) Download(ctx context.Context, id string, max int64) ([]byte, error) {
+	var file struct {
+		Path string `json:"file_path"`
+		Size int64  `json:"file_size"`
+	}
+	if err := c.call(ctx, "getFile", map[string]any{"file_id": id}, &file); err != nil {
+		return nil, err
+	}
+	if file.Size > max {
+		return nil, ErrTooLarge
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/file/bot"+c.token+"/"+file.Path, nil)
+	if err != nil {
+		return nil, c.hide(err)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, c.hide(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("telegram download: status %d", res.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, max+1))
+	if err != nil {
+		return nil, c.hide(err)
+	}
+	if int64(len(data)) > max {
+		return nil, ErrTooLarge
+	}
+	return data, nil
 }
 
 // Where a reply goes: the chat, the forum topic and the message answered.

@@ -69,10 +69,15 @@ type sent struct {
 type fakeTelegram struct {
 	mu    sync.Mutex
 	calls []sent
-	click chan string // callback data of approval buttons
+	click chan string       // callback data of approval buttons
+	files map[string]string // content of the files that can be downloaded, by id
 }
 
 func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if id, found := strings.CutPrefix(r.URL.Path, "/file/bot123:token/"); found {
+		io.WriteString(w, f.files[id])
+		return
+	}
 	raw, _ := io.ReadAll(r.Body)
 	s := sent{method: r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:], raw: string(raw)}
 	json.Unmarshal(raw, &s.body)
@@ -81,6 +86,12 @@ func (f *fakeTelegram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	if m, ok := s.body["reply_markup"].(map[string]any); ok {
 		f.click <- m["inline_keyboard"].([]any)[0].([]any)[0].(map[string]any)["callback_data"].(string)
+	}
+	if s.method == "getFile" {
+		id, _ := s.body["file_id"].(string)
+		out, _ := json.Marshal(map[string]any{"ok": true, "result": map[string]any{"file_path": id, "file_size": len(f.files[id])}})
+		w.Write(out)
+		return
 	}
 	if s.method == "getMe" {
 		io.WriteString(w, `{"ok":true,"result":{"id":1000,"is_bot":true,"username":"Test_bot"}}`)
@@ -184,7 +195,7 @@ func setup(t *testing.T, public bool, script ...llm.Reply) (harness, *fakeTelegr
 		cfg.MCP = map[string]config.Server{"demo": {Description: "demo", Command: os.Args[0], PassEnv: []string{"MCP_HELPER", "ALLOWED_SECRET"},
 			Allow: []string{"read", "env"}, Deny: []string{"forbidden"}}}
 	}
-	tg := &fakeTelegram{click: make(chan string, 4)}
+	tg := &fakeTelegram{click: make(chan string, 4), files: map[string]string{}}
 	server := httptest.NewServer(tg)
 	t.Cleanup(server.Close)
 	model := &fakeModel{script: script}

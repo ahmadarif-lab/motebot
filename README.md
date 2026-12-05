@@ -19,6 +19,7 @@ dependencies, about 12 MB of memory per idle bot (measured on linux/amd64; MCP s
 while in use), and rules that keep it safe even when the model is talked into something.
 
 - Chat, web search (Brave Search) and image generation
+- Reads the photos and files you send: PDF, Word, Excel, PowerPoint and text
 - Providers: ChatGPT (Codex sign-in), DeepSeek, Z.ai, or any Chat Completions compatible API
 - Public bots and private, personal bots from the same program
 - Any MCP server: its owner decides which tools are private and which are open to everyone
@@ -135,6 +136,22 @@ Settings live in `/etc/motebot` (`-dir` or `MOTEBOT_DIR` to change it): `<bot>.j
 
 `/help` and `/reset`. In groups the bot answers only when mentioned or replied to; messages that are not
 addressed to it are neither answered nor remembered.
+
+## Photos and files
+
+Send a photo or a file, with or without a caption, or reply to one with a question. Albums are read
+together. In groups the caption or the reply has to address the bot.
+
+| Kind | How it is read |
+|---|---|
+| JPEG, PNG, WebP, GIF | By the model, which has to accept images |
+| PDF | By the model, which has to accept PDF files |
+| Word, Excel, PowerPoint (`.docx`, `.xlsx`, `.pptx`) | Motebot takes the text out; any model |
+| Text files (code, CSV, JSON, logs, …) | As text; any model |
+
+One message takes up to 20 MB of files (the Bot API's limit) and about 60,000 characters of document
+text. Files stay in memory, are never written to disk, and are forgotten with the conversation or
+earlier when memory is needed. Voice, audio and video are not read.
 
 ## MCP servers
 

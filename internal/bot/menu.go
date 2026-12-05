@@ -48,7 +48,7 @@ func (b *Bot) help(owner bool) string {
 	if b.cfg.Images {
 		abilities = append(abilities, "create images")
 	}
-	lines := []string{"I can " + strings.Join(abilities, ", ") + ".", "In groups, mention me or reply to my message.", "", "Commands:"}
+	lines := []string{"I can " + strings.Join(abilities, ", ") + ".", readable, "In groups, mention me or reply to my message.", "", "Commands:"}
 	for _, c := range b.commands(owner) {
 		lines = append(lines, "/"+c.Command+" — "+c.Description)
 	}
