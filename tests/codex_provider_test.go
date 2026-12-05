@@ -62,3 +62,23 @@ data: {"type":"response.completed","response":{}}
 		t.Fatal("a cut-off reply was accepted")
 	}
 }
+
+func TestCodexSendsFiles(t *testing.T) {
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		body = string(raw)
+		io.WriteString(w, `data: {"type":"response.completed","response":{}}`+"\n")
+	}))
+	defer server.Close()
+	c := codex.NewClient(nil, "m", "low")
+	c.BaseURL, c.Auth = server.URL, fixedToken{}
+	if _, err := c.Respond(context.Background(), withFiles()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"input_image"`, `"image_url":"data:image/png;base64,eA=="`, `"input_file"`, `"filename":"a.pdf"`, `"file_data":"data:application/pdf;base64,eQ=="`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s in %s", want, body)
+		}
+	}
+}

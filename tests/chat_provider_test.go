@@ -46,3 +46,26 @@ func TestToolRoundTripKeepsReasoning(t *testing.T) {
 		}
 	}
 }
+
+func withFiles() llm.Request {
+	return llm.Request{Messages: []llm.Message{{Role: llm.User, Text: "see", Files: []llm.File{
+		{Name: "a.png", Type: "image/png", Data: []byte("x")}, {Name: "a.pdf", Type: "application/pdf", Data: []byte("y")}}}}}
+}
+
+func TestChatSendsFiles(t *testing.T) {
+	var body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		body = string(raw)
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`)
+	}))
+	defer server.Close()
+	if _, err := chat.New(chat.Generic, server.URL, "k", "m", "").Respond(context.Background(), withFiles()); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"type":"text"`, `"image_url":{"url":"data:image/png;base64,eA=="}`, `"filename":"a.pdf"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s in %s", want, body)
+		}
+	}
+}

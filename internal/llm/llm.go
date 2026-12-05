@@ -3,7 +3,9 @@ package llm
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"strings"
 )
 
 type Role string
@@ -14,9 +16,24 @@ const (
 	Tool      Role = "tool" // the result of a call
 )
 
+// File is a picture or a PDF the model reads itself.
+type File struct {
+	Name, Type string // Type is the media type, such as image/jpeg
+	Data       []byte
+}
+
+// IsImage reports whether the file is a picture.
+func (f File) IsImage() bool { return strings.HasPrefix(f.Type, "image/") }
+
+// DataURL is the file as providers take it inside a request.
+func (f File) DataURL() string {
+	return "data:" + f.Type + ";base64," + base64.StdEncoding.EncodeToString(f.Data)
+}
+
 type Message struct {
 	Role   Role
 	Text   string
+	Files  []File // for User
 	CallID string // for Tool: which call this answers
 
 	// Native holds the provider's own form of an assistant turn. It is sent back

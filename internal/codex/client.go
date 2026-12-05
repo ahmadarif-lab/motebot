@@ -88,7 +88,15 @@ func input(messages []llm.Message) []any {
 		case m.Role == llm.Tool:
 			out = append(out, map[string]string{"type": "function_call_output", "call_id": m.CallID, "output": m.Text})
 		default:
-			out = append(out, item("user", "input_text", m.Text))
+			content := []map[string]string{{"type": "input_text", "text": m.Text}}
+			for _, f := range m.Files {
+				if f.IsImage() {
+					content = append(content, map[string]string{"type": "input_image", "image_url": f.DataURL()})
+				} else {
+					content = append(content, map[string]string{"type": "input_file", "filename": f.Name, "file_data": f.DataURL()})
+				}
+			}
+			out = append(out, map[string]any{"type": "message", "role": "user", "content": content})
 		}
 	}
 	return out

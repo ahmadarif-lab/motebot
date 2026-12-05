@@ -53,6 +53,23 @@ func (c *Client) effort(body map[string]any) {
 	}
 }
 
+// content is the plain text, or a list of parts when files come with it. Whether
+// a file can be read depends on the provider and model; others refuse the request.
+func content(m llm.Message) any {
+	if len(m.Files) == 0 {
+		return m.Text
+	}
+	parts := []map[string]any{{"type": "text", "text": m.Text}}
+	for _, f := range m.Files {
+		if f.IsImage() {
+			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": f.DataURL()}})
+		} else {
+			parts = append(parts, map[string]any{"type": "file", "file": map[string]string{"filename": f.Name, "file_data": f.DataURL()}})
+		}
+	}
+	return parts
+}
+
 func (c *Client) Respond(ctx context.Context, r llm.Request) (llm.Reply, error) {
 	var out llm.Reply
 	messages := []any{map[string]string{"role": "system", "content": r.Instructions}}
@@ -63,7 +80,7 @@ func (c *Client) Respond(ctx context.Context, r llm.Request) (llm.Reply, error) 
 		case m.Role == llm.Tool:
 			messages = append(messages, map[string]string{"role": "tool", "tool_call_id": m.CallID, "content": m.Text})
 		default:
-			messages = append(messages, map[string]string{"role": string(m.Role), "content": m.Text})
+			messages = append(messages, map[string]any{"role": string(m.Role), "content": content(m)})
 		}
 	}
 	body := map[string]any{"model": c.Model, "messages": messages, "stream": false}
